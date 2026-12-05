@@ -24,6 +24,22 @@ for (const [m, want] of cases) {
 }
 test("a model with no listed session is refused", () => assert.deepEqual(modelVerdict(redpill.upstreams, []), { reason: "no upstream session listed" }));
 
+// spec/aci.md §8.3 renamed gpu_attested to no_unattested_accelerators. Synthetic: a recorded Phala session with its
+// accelerator claim rewritten. The new name wins when both are present.
+const phala = sessions("nvidia/nemotron-3.5-lightning")[0];
+const withGpuClaims = (claims) => { const { gpu_attested, ...rest } = phala.claims; return [{ ...phala, claims: { ...rest, ...claims } }]; };
+const asserted = { status: "asserted", source: "hardware_proven" }, unknown = { status: "unknown" };
+const renamed = [
+  ["new name asserted", { no_unattested_accelerators: asserted }, { label: "via RedPill → Phala TEE" }],
+  ["old name asserted", { gpu_attested: asserted }, { label: "via RedPill → Phala TEE" }],
+  ["both asserted", { no_unattested_accelerators: asserted, gpu_attested: asserted }, { label: "via RedPill → Phala TEE" }],
+  ["new name unknown", { no_unattested_accelerators: unknown }, { reason: "upstream phala-211: no_unattested_accelerators is unknown" }],
+  ["old name refuted", { gpu_attested: { status: "refuted" } }, { reason: "upstream phala-211: gpu_attested is refuted" }],
+  ["new name unknown, old name asserted", { no_unattested_accelerators: unknown, gpu_attested: asserted }, { reason: "upstream phala-211: no_unattested_accelerators is unknown" }],
+  ["neither name", {}, { reason: "upstream phala-211: no_unattested_accelerators is missing" }],
+];
+for (const [name, claims, want] of renamed) test(`accelerator claim, ${name}: ${want.label ?? want.reason}`, () => assert.deepEqual(modelVerdict(redpill.upstreams, withGpuClaims(claims)), want));
+
 test("vet: the launcher's allowlist from the recorded listings", async () => {
   const http = async (url) => {
     const u = new URL(url);
